@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login Seguro con Bcrypt</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: Arial, sans-serif; background: #f0f0f0; padding: 20px; }
+        .container { max-width: 600px; margin: 0 auto; }
+        h1 { text-align: center; margin-bottom: 20px; color: #333; }
+        .form-box { background: white; padding: 30px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .form-box h2 { margin-bottom: 20px; color: #444; text-align: center; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; color: #666; }
+        input { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; }
+        button { width: 100%; padding: 12px; background: #4CAF50; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; margin-top: 10px; }
+        button:hover { background: #45a049; }
+        .btn-secondary { background: #2196F3; }
+        .btn-secondary:hover { background: #1976D2; }
+        .btn-danger { background: #f44336; }
+        .btn-danger:hover { background: #d32f2f; }
+        .error { color: red; margin-top: 10px; text-align: center; }
+        .success { color: green; margin-top: 10px; text-align: center; }
+        .link { text-align: center; margin-top: 15px; }
+        .link a { color: #2196F3; cursor: pointer; text-decoration: underline; }
+        .table-container { overflow-x: auto; margin-top: 15px; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
+        th { background: #4CAF50; color: white; }
+        tr:hover { background: #f5f5f5; }
+        .logout-btn { width: auto; float: right; background: #f44336; padding: 8px 16px; font-size: 14px; }
+        .user-info { background: #E8F5E9; padding: 15px; border-radius: 4px; margin-bottom: 20px; }
+        .user-info p { margin: 5px 0; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Sistema de Autenticación</h1>
+
+        <div id="loginView" class="form-box">
+            <h2>Iniciar Sesión</h2>
+            <div class="form-group">
+                <label>Usuario:</label>
+                <input type="text" id="loginUsername">
+            </div>
+            <div class="form-group">
+                <label>Contraseña:</label>
+                <input type="password" id="loginPassword">
+            </div>
+            <button onclick="login()">Iniciar Sesión</button>
+            <p id="loginMessage"></p>
+            <div class="link">
+                <p>¿No tienes cuenta? <a onclick="showRegister()">Regístrate aquí</a></p>
+            </div>
+        </div>
+
+        <div id="registerView" class="form-box hidden">
+            <h2>Registrarse</h2>
+            <div class="form-group">
+                <label>Usuario:</label>
+                <input type="text" id="regUsername">
+            </div>
+            <div class="form-group">
+                <label>Contraseña:</label>
+                <input type="password" id="regPassword">
+            </div>
+            <button onclick="register()">Registrarse</button>
+            <p id="regMessage"></p>
+            <div class="link">
+                <p>¿Ya tienes cuenta? <a onclick="showLogin()">Inicia Sesión aquí</a></p>
+            </div>
+        </div>
+
+        <div id="dashboardView" class="hidden">
+            <div class="user-info">
+                <h3>Bienvenido, <span id="welcomeUsername"></span>!</h3>
+                <p><strong>Usuario:</strong> <span id="userUsername"></span></p>
+                <p><strong>Fecha de registro:</strong> <span id="userCreatedAt"></span></p>
+                <button class="logout-btn" onclick="logout()">Cerrar Sesión</button>
+            </div>
+
+            <div class="form-box">
+                <h2>Ver Todos los Usuarios</h2>
+                <button onclick="loadUsers()" class="btn-secondary">Mostrar Lista de Usuarios</button>
+                <div class="table-container">
+                    <table id="usersTable" class="hidden">
+                        <thead>
+                            <tr>
+                                <th>Usuario</th>
+                                <th>Fecha de Registro</th>
+                                <th>Password Hasheado</th>
+                            </tr>
+                        </thead>
+                        <tbody id="usersTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const BASE_URL = 'http://localhost:3000';
+
+        function showView(viewId) {
+            document.getElementById('loginView').classList.add('hidden');
+            document.getElementById('registerView').classList.add('hidden');
+            document.getElementById('dashboardView').classList.add('hidden');
+            document.getElementById(viewId).classList.remove('hidden');
+        }
+
+        function showLogin() {
+            showView('loginView');
+            clearMessages();
+        }
+
+        function showRegister() {
+            showView('registerView');
+            clearMessages();
+        }
+
+        function showDashboard(user) {
+            showView('dashboardView');
+            document.getElementById('welcomeUsername').textContent = user.username;
+            document.getElementById('userUsername').textContent = user.username;
+            document.getElementById('userCreatedAt').textContent = new Date(user.createdAt).toLocaleString();
+        }
+
+        function clearMessages() {
+            document.getElementById('loginMessage').textContent = '';
+            document.getElementById('regMessage').textContent = '';
+            document.getElementById('loginUsername').value = '';
+            document.getElementById('loginPassword').value = '';
+            document.getElementById('regUsername').value = '';
+            document.getElementById('regPassword').value = '';
+        }
+
+        async function register() {
+            const username = document.getElementById('regUsername').value;
+            const password = document.getElementById('regPassword').value;
+            const messageEl = document.getElementById('regMessage');
+
+            try {
+                const res = await fetch(`${BASE_URL}/api/register`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password })
+                });
+                const data = await res.json();
+
+                if (res.ok) {
+                    messageEl.className = 'success';
+                    messageEl.textContent = data.message;
+                    setTimeout(() => showLogin(), 1500);
+                } else {
+                    messageEl.className = 'error';
+                    messageEl.textContent = data.error;
+                }
+            } catch (err) {
+                messageEl.className = 'error';
+                messageEl.textContent = 'Error de conexión';
+            }
+        }
+
+        async function login() {
+            const username = document.getElementById('loginUsername').value;
+            const password = document.getElementById('loginPassword').value;
+            const messageEl = document.getElementById('loginMessage');
+
+            try {
+                const res = await fetch(`${BASE_URL}/api/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password })
+                });
+                const data = await res.json();
+
+                if (res.ok) {
+                    showDashboard(data.user);
+                } else {
+                    messageEl.className = 'error';
+                    messageEl.textContent = data.error;
+                }
+            } catch (err) {
+                messageEl.className = 'error';
+                messageEl.textContent = 'Error de conexión';
+            }
+        }
+
+        async function loadUsers() {
+            try {
+                const res = await fetch(`${BASE_URL}/api/users`);
+                const users = await res.json();
+
+                const tbody = document.getElementById('usersTableBody');
+                tbody.innerHTML = '';
+
+                users.forEach(user => {
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td>${user.username}</td>
+                        <td>${new Date(user.createdAt).toLocaleString()}</td>
+                        <td style="font-family: monospace; font-size: 11px;">${user.password}</td>
+                    `;
+                    tbody.appendChild(row);
+                });
+
+                document.getElementById('usersTable').classList.remove('hidden');
+            } catch (err) {
+                console.error('Error al cargar usuarios:', err);
+            }
+        }
+
+        function logout() {
+            showLogin();
+        }
+
+        showLogin();
+    </script>
+</body>
+</html>
